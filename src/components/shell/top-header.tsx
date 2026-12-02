@@ -15,7 +15,7 @@ interface TopHeaderProps {
 }
 
 export function TopHeader({ onQuickAction }: TopHeaderProps) {
-  const { unreadNotificationCount } = useAgencyStore();
+  const { unreadNotificationCount, canEdit } = useAgencyStore();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false);
@@ -51,7 +51,7 @@ export function TopHeader({ onQuickAction }: TopHeaderProps) {
             </button>
 
             {/* Add Client Button */}
-            <Button
+            {canEdit && <Button
               variant="chartreuse"
               size="sm"
               onClick={() => setIsQuickCreateOpen(true)}
@@ -59,7 +59,7 @@ export function TopHeader({ onQuickAction }: TopHeaderProps) {
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
               <span className="hidden sm:inline">Add Client</span>
-            </Button>
+            </Button>}
 
             {/* Notification Bell */}
             <div className="relative">

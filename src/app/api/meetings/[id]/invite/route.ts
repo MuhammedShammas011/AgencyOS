@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/auth/identity';
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureMeetingsDatabaseTables } from '@/lib/db/init';
@@ -12,6 +13,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   const { id } = await params;
   try {
     await ensureMeetingsDatabaseTables();

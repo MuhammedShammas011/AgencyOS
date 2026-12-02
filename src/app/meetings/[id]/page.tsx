@@ -27,7 +27,7 @@ function MeetingRoomContent({ params }: { params: Promise<{ id: string }> }) {
   const { id: meetingId } = use(params);
   const router = useRouter();
   const { meetings, joinMeeting, endMeeting, updateParticipantStatus, currentEmployeeId, currentEmployeeName } = useMeetingStore();
-  const { users, currentUser } = useAgencyStore();
+  const { users, currentUser, canEdit } = useAgencyStore();
 
   const [joinState, setJoinState] = useState<'validating' | 'ready' | 'error' | 'ended'>('validating');
   const [jitsiConfig, setJitsiConfig] = useState<{ room_id: string; jitsi_domain: string } | null>(null);
@@ -208,14 +208,14 @@ function MeetingRoomContent({ params }: { params: Promise<{ id: string }> }) {
           </button>
 
           {/* Invite More Team Members */}
-          <button
+          {canEdit && <button
             onClick={() => setIsInviteOpen(true)}
             className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors cursor-pointer"
             title="Invite Employee"
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Invite</span>
-          </button>
+          </button>}
 
           {/* End Meeting (Organizer only) */}
           {isOrganizer && (

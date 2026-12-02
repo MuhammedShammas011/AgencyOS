@@ -1,3 +1,4 @@
+import { requireAdmin, requireUser } from '@/lib/auth/identity';
 import { NextRequest, NextResponse, connection } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureDatabaseTables } from '@/lib/db/init';
@@ -7,6 +8,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const unauth = await requireUser(request);
+  if (unauth) return unauth;
   await connection();
   const { id: clientId } = await params;
 
@@ -33,6 +36,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   await connection();
   const { id: clientId } = await params;
 

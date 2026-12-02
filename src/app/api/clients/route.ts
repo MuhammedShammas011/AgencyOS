@@ -1,9 +1,12 @@
+import { requireAdmin, requireUser } from '@/lib/auth/identity';
 import { NextRequest, NextResponse, connection } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureDatabaseTables } from '@/lib/db/init';
 import { randomBytes } from 'crypto';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const unauth = await requireUser(request);
+  if (unauth) return unauth;
   await connection();
   try {
     await ensureDatabaseTables();
@@ -27,6 +30,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   await connection();
   try {
     await ensureDatabaseTables();

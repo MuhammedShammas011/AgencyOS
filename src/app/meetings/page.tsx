@@ -27,7 +27,7 @@ const STATUS_CONFIG = {
 export default function MeetingsPage() {
   const router = useRouter();
   const { meetings, isLoading, createMeeting, cancelMeeting, refreshMeetings, currentEmployeeId, currentEmployeeName } = useMeetingStore();
-  const { users, currentUser } = useAgencyStore();
+  const { users, currentUser, canEdit } = useAgencyStore();
 
   const [activeTab, setActiveTab] = useState<TabId>('upcoming');
   const [isScheduleOpen, setIsScheduleOpen] = useState(false);
@@ -89,7 +89,7 @@ export default function MeetingsPage() {
             Internal video meetings & employee synchronization
           </p>
         </div>
-        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
+        {canEdit && <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
           <Button
             variant="secondary"
             size="sm"
@@ -108,11 +108,11 @@ export default function MeetingsPage() {
             <Zap className="w-3.5 h-3.5" />
             <span>Start Meeting</span>
           </Button>
-        </div>
+        </div>}
       </div>
 
       {/* Quick-Start Banner */}
-      <div
+      {canEdit && <div
         className="mb-6 p-4 sm:p-5 bg-gray-900 text-white rounded-xl flex items-center justify-between cursor-pointer hover:bg-gray-800 transition-colors shadow-2xs"
         onClick={() => setIsInstantOpen(true)}
       >
@@ -128,7 +128,7 @@ export default function MeetingsPage() {
           </div>
         </div>
         <ChevronRight className="w-4 h-4 text-gray-400 shrink-0 ml-2" />
-      </div>
+      </div>}
 
       {/* Navigation Tabs (Smooth horizontal scroll on small devices) */}
       <div className="flex items-center gap-1 mb-5 border-b border-gray-100 overflow-x-auto no-scrollbar scrollbar-none flex-nowrap pb-0.5">
@@ -310,7 +310,7 @@ export default function MeetingsPage() {
                             <span>{isLive ? 'Join Meeting' : 'Open Room'}</span>
                           </Button>
                         )}
-                        {isOrganizer && m.status === 'scheduled' && (
+                        {canEdit && isOrganizer && m.status === 'scheduled' && (
                           <Button
                             variant="secondary"
                             size="sm"

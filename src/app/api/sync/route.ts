@@ -1,20 +1,14 @@
+import { requireUser } from '@/lib/auth/identity';
 import { NextRequest, NextResponse, connection } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureDatabaseTables } from '@/lib/db/init';
 import {
   INITIAL_USERS,
-  INITIAL_CLIENTS,
-  INITIAL_PROJECTS,
-  INITIAL_TASKS,
-  INITIAL_DELIVERABLES,
-  INITIAL_INVOICES,
-  INITIAL_EXPENSES,
-  INITIAL_LEADS,
-  INITIAL_PROPOSALS,
-  INITIAL_NOTIFICATIONS,
 } from '@/lib/data/initial-data';
 
 export async function GET(request: NextRequest) {
+  const unauth = await requireUser(request);
+  if (unauth) return unauth;
   await connection();
 
   try {
@@ -133,37 +127,29 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       synced_at: new Date().toISOString(),
+      // Team profiles fall back to the built-in list; everything else is real data only.
       users: profilesRes.rows.length > 0 ? profilesRes.rows : INITIAL_USERS,
-      clients: clients.length > 0 ? clients : INITIAL_CLIENTS,
+      clients,
       clientPayments,
       clientWorkItems,
-      projects: projects.length > 0 ? projects : INITIAL_PROJECTS,
-      tasks: tasks.length > 0 ? tasks : INITIAL_TASKS,
-      deliverables: deliverables.length > 0 ? deliverables : INITIAL_DELIVERABLES,
-      invoices: invoices.length > 0 ? invoices : INITIAL_INVOICES,
-      expenses: expenses.length > 0 ? expenses : INITIAL_EXPENSES,
-      leads: leads.length > 0 ? leads : INITIAL_LEADS,
-      proposals: proposals.length > 0 ? proposals : INITIAL_PROPOSALS,
-      notifications: notificationsRes.rows.length > 0 ? notificationsRes.rows : INITIAL_NOTIFICATIONS,
+      projects,
+      tasks,
+      deliverables,
+      invoices,
+      expenses,
+      leads,
+      proposals,
+      notifications: notificationsRes.rows,
     });
   } catch (error) {
     console.error('[GET /api/sync failed]', error);
-    // Graceful fallback to initial data so ERP never breaks if database is temporarily connecting
-    return NextResponse.json({
-      success: false,
-      error: error instanceof Error ? error.message : 'Database sync failed',
-      users: INITIAL_USERS,
-      clients: INITIAL_CLIENTS,
-      clientPayments: [],
-      clientWorkItems: [],
-      projects: INITIAL_PROJECTS,
-      tasks: INITIAL_TASKS,
-      deliverables: INITIAL_DELIVERABLES,
-      invoices: INITIAL_INVOICES,
-      expenses: INITIAL_EXPENSES,
-      leads: INITIAL_LEADS,
-      proposals: INITIAL_PROPOSALS,
-      notifications: INITIAL_NOTIFICATIONS,
-    });
+    // No sample-data fallback: the client keeps its last good state on failure.
+    return NextResponse.json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : 'Database sync failed',
+      },
+      { status: 500 }
+    );
   }
 }

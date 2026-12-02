@@ -5,7 +5,7 @@ import { useAgencyStore } from '@/lib/context/agency-store-context';
 import { ChevronDown, Check } from 'lucide-react';
 
 export function EmployeeSwitcher() {
-  const { users, currentUser, activeUserId, setActiveUserId } = useAgencyStore();
+  const { users, currentUser, activeUserId, setActiveUserId, canEdit } = useAgencyStore();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -24,7 +24,7 @@ export function EmployeeSwitcher() {
   return (
     <div className="relative" ref={containerRef}>
       <button
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => canEdit && setIsOpen(!isOpen)}
         className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 transition-colors text-xs text-gray-900 cursor-pointer"
         aria-label="Switch user profile"
       >
@@ -38,7 +38,7 @@ export function EmployeeSwitcher() {
         <ChevronDown className="w-3.5 h-3.5 text-gray-400 ml-0.5 shrink-0" />
       </button>
 
-      {isOpen && (
+      {canEdit && isOpen && (
         <div className="absolute right-0 top-10 w-64 max-w-[calc(100vw-2rem)] bg-white rounded-xl border border-gray-100 shadow-xl z-50 py-1.5 overflow-hidden animate-fade-in">
           <div className="px-3 py-1.5 border-b border-gray-50 text-[10px] font-medium text-gray-400 uppercase tracking-wider">
             Switch Employee Profile

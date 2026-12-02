@@ -1,3 +1,4 @@
+import { requireUser } from '@/lib/auth/identity';
 import { NextRequest, NextResponse, connection } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureMeetingsDatabaseTables } from '@/lib/db/init';
@@ -5,6 +6,8 @@ import { ensureMeetingsDatabaseTables } from '@/lib/db/init';
 // ── GET /api/notifications ───────────────────────────────────────────────────
 // Returns notifications for an employee from PostgreSQL.
 export async function GET(request: NextRequest) {
+  const unauth = await requireUser(request);
+  if (unauth) return unauth;
   await connection();
   const { searchParams } = new URL(request.url);
   const employeeId = searchParams.get('employee_id');
@@ -36,6 +39,8 @@ export async function GET(request: NextRequest) {
 // ── PATCH /api/notifications ──────────────────────────────────────────────────
 // Mark a notification (or all) as read.
 export async function PATCH(request: NextRequest) {
+  const unauth = await requireUser(request);
+  if (unauth) return unauth;
   await connection();
   try {
     await ensureMeetingsDatabaseTables();

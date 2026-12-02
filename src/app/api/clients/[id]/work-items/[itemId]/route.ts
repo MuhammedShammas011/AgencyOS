@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/auth/identity';
 import { NextRequest, NextResponse, connection } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureDatabaseTables } from '@/lib/db/init';
@@ -6,6 +7,8 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; itemId: string }> }
 ) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   await connection();
   const { itemId } = await params;
 
@@ -57,6 +60,8 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; itemId: string }> }
 ) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   await connection();
   const { itemId } = await params;
 

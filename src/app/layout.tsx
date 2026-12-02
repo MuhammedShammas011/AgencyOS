@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import { AgencyStoreProvider } from '@/lib/context/agency-store-context';
@@ -40,6 +41,8 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased selection:bg-[#D7FF64] selection:text-[#121606]`}
     >
       <body className="min-h-full flex flex-col bg-[#F7F6F2] text-[#171717]">
+        {/* The store reads the current time and live data, so render it per request. */}
+        <Suspense fallback={null}>
         <AgencyStoreProvider>
           <MeetingStoreWrapper>
             {children}
@@ -57,6 +60,7 @@ export default function RootLayout({
             />
           </MeetingStoreWrapper>
         </AgencyStoreProvider>
+        </Suspense>
       </body>
     </html>
   );

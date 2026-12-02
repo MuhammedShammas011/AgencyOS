@@ -15,7 +15,7 @@ import { useAgencyStore } from '@/lib/context/agency-store-context';
 export function MeetingStoreWrapper({ children }: { children: React.ReactNode }) {
   const { currentUser, employeeIdentity } = useAgencyStore();
 
-  const employeeName = employeeIdentity.identified && employeeIdentity.employeeName && employeeIdentity.employeeName !== 'Unknown Employee'
+  const employeeName = employeeIdentity.identified && employeeIdentity.employeeName
     ? employeeIdentity.employeeName
     : currentUser?.name || 'Admin';
 

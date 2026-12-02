@@ -1,3 +1,4 @@
+import { requireUser } from '@/lib/auth/identity';
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureMeetingsDatabaseTables } from '@/lib/db/init';
@@ -13,6 +14,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const unauth = await requireUser(request);
+  if (unauth) return unauth;
   const { id } = await params;
   try {
     await ensureMeetingsDatabaseTables();
