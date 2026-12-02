@@ -1,96 +1,114 @@
-import { requireAdmin, requireUser } from '@/lib/auth/identity';
+import { getActor } from '@/lib/auth/identity';
 import { NextRequest, NextResponse, connection } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureMeetingsDatabaseTables } from '@/lib/db/init';
+import {
+  canManage,
+  closeStaleMeetings,
+  getMeeting,
+  getParticipants,
+  isParticipant,
+} from '@/lib/meetings/server';
+
+type Params = { params: Promise<{ id: string }> };
+
+const unauthorized = () => NextResponse.json({ error: 'Please sign in.' }, { status: 401 });
+const notFound = () => NextResponse.json({ error: 'Meeting not found' }, { status: 404 });
+const forbidden = (msg: string) => NextResponse.json({ error: msg }, { status: 403 });
 
 // ── GET /api/meetings/[id] ────────────────────────────────────────────────────
-// Fetch a single meeting with participants.
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const unauth = await requireUser(request);
-  if (unauth) return unauth;
+export async function GET(request: NextRequest, { params }: Params) {
+  const actor = await getActor(request);
+  if (!actor) return unauthorized();
   await connection();
   const { id } = await params;
   try {
     await ensureMeetingsDatabaseTables();
-
-    const mtgResult = await query(`SELECT * FROM meetings WHERE id = $1`, [id]);
-    if (mtgResult.rows.length === 0) {
-      return NextResponse.json({ error: 'Meeting not found' }, { status: 404 });
+    await closeStaleMeetings();
+    const meeting = await getMeeting(id);
+    if (!meeting) return notFound();
+    if (!canManage(actor, meeting) && !(await isParticipant(id, actor.profileId))) {
+      return forbidden('You are not invited to this meeting.');
     }
-    const pResult = await query(
-      `SELECT * FROM meeting_participants WHERE meeting_id = $1 ORDER BY created_at`,
-      [id]
+    return NextResponse.json(
+      { meeting: { ...meeting, participants: await getParticipants(id) } },
+      { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     );
-    return NextResponse.json({
-      meeting: { ...mtgResult.rows[0], participants: pResult.rows }
-    }, {
-      headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' }
-    });
   } catch (err) {
     console.error('[meetings/[id]:GET]', err);
-    return NextResponse.json({ error: 'Database error' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not load the meeting' }, { status: 500 });
   }
 }
 
 // ── PATCH /api/meetings/[id] ──────────────────────────────────────────────────
-// Update meeting status or end it.
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const denied = await requireAdmin(request);
-  if (denied) return denied;
+// { action: 'end' }   organizer or admin ends the meeting for everyone
+// { action: 'leave' } any participant records that they left
+export async function PATCH(request: NextRequest, { params }: Params) {
+  const actor = await getActor(request);
+  if (!actor) return unauthorized();
   const { id } = await params;
   try {
     await ensureMeetingsDatabaseTables();
+    const meeting = await getMeeting(id);
+    if (!meeting) return notFound();
 
-    const body = await request.json();
-    const { status, ended_at } = body;
+    const body = await request.json().catch(() => ({}));
+    // Older clients send { status: 'ended' }.
+    const action = body.action ?? (body.status === 'ended' ? 'end' : undefined);
 
-    const allowed = ['scheduled', 'live', 'ended', 'cancelled'];
-    if (status && !allowed.includes(status)) {
-      return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
+    if (action === 'end') {
+      if (!canManage(actor, meeting)) {
+        return forbidden('Only the organizer or the admin can end this meeting.');
+      }
+      if (meeting.status === 'live' || meeting.status === 'scheduled') {
+        await query(
+          `UPDATE meetings SET status = 'ended', ended_at = now(), updated_at = now() WHERE id = $1`,
+          [id]
+        );
+        await query(
+          `UPDATE meeting_participants SET invitation_status = 'left', left_at = now()
+            WHERE meeting_id = $1 AND invitation_status = 'joined'`,
+          [id]
+        );
+      }
+    } else if (action === 'leave') {
+      await query(
+        `UPDATE meeting_participants SET invitation_status = 'left', left_at = now()
+          WHERE meeting_id = $1 AND employee_id = $2 AND invitation_status = 'joined'`,
+        [id, actor.profileId]
+      );
+    } else {
+      return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
     }
 
-    await query(
-      `UPDATE meetings
-       SET status = COALESCE($1, status),
-           ended_at = COALESCE($2, ended_at),
-           updated_at = now()
-       WHERE id = $3`,
-      [status || null, ended_at || null, id]
-    );
-
-    const result = await query(`SELECT * FROM meetings WHERE id = $1`, [id]);
-    const pResult = await query(
-      `SELECT * FROM meeting_participants WHERE meeting_id = $1 ORDER BY created_at`,
-      [id]
-    );
-    return NextResponse.json({ meeting: { ...result.rows[0], participants: pResult.rows } });
+    const updated = await getMeeting(id);
+    return NextResponse.json({ meeting: { ...updated, participants: await getParticipants(id) } });
   } catch (err) {
     console.error('[meetings/[id]:PATCH]', err);
-    return NextResponse.json({ error: 'Database error' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not update the meeting' }, { status: 500 });
   }
 }
 
 // ── DELETE /api/meetings/[id] ─────────────────────────────────────────────────
-// Cancel a meeting.
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const denied = await requireAdmin(request);
-  if (denied) return denied;
+// Cancel a meeting (organizer or admin). Kept as a record with status 'cancelled'.
+export async function DELETE(request: NextRequest, { params }: Params) {
+  const actor = await getActor(request);
+  if (!actor) return unauthorized();
   const { id } = await params;
   try {
     await ensureMeetingsDatabaseTables();
+    const meeting = await getMeeting(id);
+    if (!meeting) return notFound();
+    if (!canManage(actor, meeting)) {
+      return forbidden('Only the organizer or the admin can cancel this meeting.');
+    }
+    if (meeting.status === 'ended') {
+      return NextResponse.json({ error: 'This meeting has already ended.' }, { status: 409 });
+    }
     await query(`UPDATE meetings SET status = 'cancelled', updated_at = now() WHERE id = $1`, [id]);
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error('[meetings/[id]:DELETE]', err);
-    return NextResponse.json({ error: 'Database error' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not cancel the meeting' }, { status: 500 });
   }
 }

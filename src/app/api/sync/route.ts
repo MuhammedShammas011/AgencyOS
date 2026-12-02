@@ -1,4 +1,4 @@
-import { requireUser } from '@/lib/auth/identity';
+import { getActor } from '@/lib/auth/identity';
 import { NextRequest, NextResponse, connection } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureDatabaseTables } from '@/lib/db/init';
@@ -7,8 +7,8 @@ import {
 } from '@/lib/data/initial-data';
 
 export async function GET(request: NextRequest) {
-  const unauth = await requireUser(request);
-  if (unauth) return unauth;
+  const actor = await getActor(request);
+  if (!actor) return NextResponse.json({ error: 'Please sign in.' }, { status: 401 });
   await connection();
 
   try {
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
       query('SELECT * FROM expenses ORDER BY expense_date DESC, created_at DESC'),
       query('SELECT * FROM leads ORDER BY created_at DESC'),
       query('SELECT * FROM proposals ORDER BY created_at DESC'),
-      query('SELECT * FROM notifications ORDER BY created_at DESC LIMIT 50'),
+      query('SELECT * FROM notifications WHERE recipient_profile_id = $1 ORDER BY created_at DESC LIMIT 50', [actor.profileId]),
     ]);
 
     // Format clients numbers correctly (pg returns numerics as strings)

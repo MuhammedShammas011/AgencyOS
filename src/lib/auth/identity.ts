@@ -23,6 +23,25 @@ export async function getRequestIdentity(request: NextRequest): Promise<RequestI
   return { user, access: user.role, canEdit: user.role === 'admin' };
 }
 
+/** Who is making the request, in the terms the meetings/notifications tables use. */
+export interface Actor {
+  /** profiles.id, e.g. 'user_nihal' (falls back to a per-account id) */
+  profileId: string;
+  name: string;
+  isAdmin: boolean;
+}
+
+/** Signed-in user as an Actor, or null. Never trust ids sent in the request body. */
+export async function getActor(request: NextRequest): Promise<Actor | null> {
+  const identity = await getRequestIdentity(request);
+  if (!identity) return null;
+  return {
+    profileId: identity.user.profile_id || `app_user_${identity.user.id}`,
+    name: identity.user.display_name,
+    isAdmin: identity.canEdit,
+  };
+}
+
 const unauthorized = () =>
   NextResponse.json({ error: 'Please sign in.' }, { status: 401 });
 

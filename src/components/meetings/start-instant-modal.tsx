@@ -34,7 +34,8 @@ export function StartInstantModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const otherUsers = users.filter((u) => u.id !== currentUserId && u.is_active);
+  // 'user_admin' is a placeholder profile nobody signs in as.
+  const otherUsers = users.filter((u) => u.id !== currentUserId && u.id !== 'user_admin' && u.is_active);
 
   const toggleParticipant = (id: string) => {
     setSelectedIds((prev) =>
