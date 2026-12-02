@@ -25,7 +25,7 @@ const statusConfig = {
 };
 
 export default function ClientsPage() {
-  const { clients } = useAgencyStore();
+  const { clients, canEdit } = useAgencyStore();
   const [search, setSearch] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
@@ -47,13 +47,13 @@ export default function ClientsPage() {
           <h1 className="text-xl sm:text-2xl font-semibold text-gray-900 tracking-tight">Clients</h1>
           <p className="text-xs sm:text-sm text-gray-400 mt-0.5">{clients.length} total client{clients.length !== 1 ? 's' : ''}</p>
         </div>
-        <button
+        {canEdit && <button
           onClick={() => setIsAddModalOpen(true)}
           className="flex items-center gap-1.5 px-3 py-2 bg-gray-900 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-gray-800 transition-colors shrink-0 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Add Client</span>
-        </button>
+        </button>}
       </div>
 
       {/* Search */}

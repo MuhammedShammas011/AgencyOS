@@ -1,3 +1,4 @@
+import { requireAdmin, requireUser } from '@/lib/auth/identity';
 import { NextRequest, NextResponse, connection } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureMeetingsDatabaseTables } from '@/lib/db/init';
@@ -13,6 +14,8 @@ function generateRoomId(): string {
 // Returns meetings where employee_id is organizer or participant.
 // Query param: ?employee_id=...
 export async function GET(request: NextRequest) {
+  const unauth = await requireUser(request);
+  if (unauth) return unauth;
   await connection();
   const { searchParams } = new URL(request.url);
   const employeeId = searchParams.get('employee_id');
@@ -72,6 +75,8 @@ export async function GET(request: NextRequest) {
 // ── POST /api/meetings ────────────────────────────────────────────────────────
 // Creates a new meeting (instant or scheduled).
 export async function POST(request: NextRequest) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   try {
     await ensureMeetingsDatabaseTables();
 

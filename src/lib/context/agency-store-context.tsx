@@ -38,18 +38,6 @@ import {
 } from '@/lib/types';
 import {
   INITIAL_USERS,
-  INITIAL_CLIENTS,
-  INITIAL_LEADS,
-  INITIAL_PROPOSALS,
-  INITIAL_PROJECTS,
-  INITIAL_DELIVERABLES,
-  INITIAL_TASKS,
-  INITIAL_INVOICES,
-  INITIAL_EXPENSES,
-  INITIAL_CLIENT_CLOSURES,
-  INITIAL_INTERACTIONS,
-  INITIAL_ACTIVITY_LOGS,
-  INITIAL_NOTIFICATIONS,
 } from '@/lib/data/initial-data';
 import { isPastDate, generateId } from '@/lib/utils';
 import { supabase } from '@/lib/supabase/client';
@@ -60,13 +48,13 @@ export interface TailscaleEmployeeIdentity {
   identified: boolean;
   roleTitle?: string;
   department?: string;
-  clientIp?: string;
-  tailscale?: {
-    nodeName: string;
-    fqdn: string;
-    ip: string;
-    displayName?: string;
-  } | null;
+  /** Signed-in username */
+  username?: string;
+  /** Linked profile id, e.g. 'user_nihal' */
+  profileId?: string | null;
+  /** Server-decided access level. Only 'admin' may change data. */
+  access?: 'admin' | 'viewer';
+  canEdit?: boolean;
 }
 
 interface AgencyStoreContextType {
@@ -78,6 +66,9 @@ interface AgencyStoreContextType {
   setActiveUserId: (id: string) => void;
   employeeIdentity: TailscaleEmployeeIdentity;
   isLoadingIdentity: boolean;
+  /** True only for the admin device (decided by the server). */
+  canEdit: boolean;
+  logout: () => Promise<void>;
   timeframe: '7d' | '30d' | '90d' | 'custom';
   setTimeframe: (tf: '7d' | '30d' | '90d' | 'custom') => void;
 
@@ -145,6 +136,14 @@ interface AgencyStoreContextType {
   resetToDefaultData: () => void;
 }
 
+/** Send the browser to the login page (unless already there). */
+function redirectToLogin() {
+  if (typeof window === 'undefined') return;
+  if (window.location.pathname === '/login') return;
+  const next = window.location.pathname + window.location.search;
+  window.location.href = next && next !== '/' ? `/login?next=${encodeURIComponent(next)}` : '/login';
+}
+
 const AgencyStoreContext = createContext<AgencyStoreContextType | undefined>(undefined);
 
 const LOCAL_STORAGE_KEY = 'agency_os_store_v3';
@@ -165,20 +164,20 @@ export function AgencyStoreProvider({ children }: { children: ReactNode }) {
 
   // Central Database State Slices
   const [users, setUsers] = useState<UserProfile[]>(INITIAL_USERS);
-  const [clients, setClients] = useState<Client[]>(INITIAL_CLIENTS);
+  const [clients, setClients] = useState<Client[]>([]);
   const [clientPayments, setClientPayments] = useState<ClientPayment[]>([]);
   const [clientWorkItems, setClientWorkItems] = useState<ClientWorkItem[]>([]);
-  const [leads, setLeads] = useState<Lead[]>(INITIAL_LEADS);
-  const [proposals, setProposals] = useState<Proposal[]>(INITIAL_PROPOSALS);
-  const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
-  const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS);
-  const [deliverables, setDeliverables] = useState<Deliverable[]>(INITIAL_DELIVERABLES);
-  const [invoices, setInvoices] = useState<Invoice[]>(INITIAL_INVOICES);
-  const [expenses, setExpenses] = useState<Expense[]>(INITIAL_EXPENSES);
-  const [clientClosures, setClientClosures] = useState<ClientClosureRecord[]>(INITIAL_CLIENT_CLOSURES);
-  const [interactions, setInteractions] = useState<ClientInteraction[]>(INITIAL_INTERACTIONS);
-  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(INITIAL_ACTIVITY_LOGS);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [deliverables, setDeliverables] = useState<Deliverable[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [clientClosures, setClientClosures] = useState<ClientClosureRecord[]>([]);
+  const [interactions, setInteractions] = useState<ClientInteraction[]>([]);
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -188,6 +187,7 @@ export function AgencyStoreProvider({ children }: { children: ReactNode }) {
 
   // ── Central Database Fetch & Reconcile ─────────────────────────────────────
   const fetchSyncData = useCallback(async (isSilent = false) => {
+    if (typeof window !== 'undefined' && window.location.pathname === '/login') return;
     if (isSyncingRef.current) return;
     isSyncingRef.current = true;
     if (!isSilent) setIsSyncing(true);
@@ -198,11 +198,16 @@ export function AgencyStoreProvider({ children }: { children: ReactNode }) {
         headers: { Accept: 'application/json' },
       });
 
+      if (res.status === 401) {
+        redirectToLogin();
+        return;
+      }
+
       if (res.ok) {
         const data = await res.json();
         if (data.success) {
           if (Array.isArray(data.users) && data.users.length > 0) setUsers(data.users);
-          if (Array.isArray(data.clients) && data.clients.length > 0) setClients(data.clients);
+          if (Array.isArray(data.clients)) setClients(data.clients);
           if (Array.isArray(data.clientPayments)) setClientPayments(data.clientPayments);
           if (Array.isArray(data.clientWorkItems)) setClientWorkItems(data.clientWorkItems);
           if (Array.isArray(data.projects)) setProjects(data.projects);
@@ -395,11 +400,19 @@ export function AgencyStoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let isMounted = true;
     async function resolveTailscaleIdentity() {
+      if (window.location.pathname === '/login') {
+        setIsLoadingIdentity(false);
+        return;
+      }
       try {
-        const res = await fetch('/api/auth/tailscale-user', {
+        const res = await fetch('/api/auth/me', {
           cache: 'no-store',
           headers: { Accept: 'application/json' },
         });
+        if (res.status === 401) {
+          redirectToLogin();
+          return;
+        }
         if (res.ok) {
           const data: TailscaleEmployeeIdentity = await res.json();
           if (isMounted) setEmployeeIdentity(data);
@@ -431,7 +444,15 @@ export function AgencyStoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const canEdit = employeeIdentity.canEdit === true;
+
+  // Only the admin may switch the simulated role / employee profile.
+  const setCurrentRoleGuarded = (role: UserRole) => {
+    if (canEdit) setCurrentRole(role);
+  };
+
   const setActiveUserId = (id: string) => {
+    if (!canEdit) return;
     setActiveUserIdState(id);
     try {
       localStorage.setItem('agency_os_active_user_id', id);
@@ -442,6 +463,10 @@ export function AgencyStoreProvider({ children }: { children: ReactNode }) {
 
   // Current active user
   const currentUser = useMemo(() => {
+    if (employeeIdentity.profileId) {
+      const byProfile = users.find((u) => u.id === employeeIdentity.profileId);
+      if (byProfile) return byProfile;
+    }
     if (employeeIdentity.identified && employeeIdentity.employeeName && employeeIdentity.employeeName !== 'Unknown Employee') {
       const foundEmployee = users.find(
         (u) => u.name.toLowerCase() === employeeIdentity.employeeName.toLowerCase()
@@ -1178,6 +1203,30 @@ export function AgencyStoreProvider({ children }: { children: ReactNode }) {
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
   };
 
+  // Defence in depth: the server rejects edits from non-admins anyway, but
+  // block them in the UI too so local state never diverges.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function viewOnlyGuard<F extends (...args: any[]) => any>(fn: F): F {
+    return ((...args: Parameters<F>) => {
+      if (!canEdit) {
+        toast.error('View-only access: only the admin can make changes.');
+        return null;
+      }
+      return fn(...args);
+    }) as F;
+  }
+
+  const logout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {}
+    try {
+      localStorage.removeItem(LOCAL_STORAGE_KEY);
+      localStorage.removeItem('agency_os_active_user_id');
+    } catch {}
+    window.location.href = '/login';
+  };
+
   const resetToDefaultData = () => {
     fetchSyncData(false);
   };
@@ -1187,11 +1236,13 @@ export function AgencyStoreProvider({ children }: { children: ReactNode }) {
       value={{
         currentUser,
         currentRole,
-        setCurrentRole,
+        setCurrentRole: setCurrentRoleGuarded,
         activeUserId,
         setActiveUserId,
         employeeIdentity,
         isLoadingIdentity,
+        canEdit,
+        logout,
         timeframe,
         setTimeframe,
         users,
@@ -1215,30 +1266,30 @@ export function AgencyStoreProvider({ children }: { children: ReactNode }) {
         refreshDatabase: () => fetchSyncData(false),
         operationalSummary,
         businessPulse,
-        addClient,
-        updateClient,
-        closeClient,
-        addLead,
-        updateLeadStage,
-        convertLeadToClient,
-        createProposal,
-        updateProposalStatus,
-        convertProposalToProject,
-        addProject,
-        updateProject,
-        addDeliverable,
-        updateDeliverableStatus,
-        submitDeliverableVersion,
-        addTask,
-        updateTaskStatus,
-        createInvoice,
-        recordPayment,
-        addExpense,
-        addClientInteraction,
-        addClientPayment,
-        addClientWorkItem,
-        updateClientWorkItem,
-        deleteClientWorkItem,
+        addClient: viewOnlyGuard(addClient),
+        updateClient: viewOnlyGuard(updateClient),
+        closeClient: viewOnlyGuard(closeClient),
+        addLead: viewOnlyGuard(addLead),
+        updateLeadStage: viewOnlyGuard(updateLeadStage),
+        convertLeadToClient: viewOnlyGuard(convertLeadToClient),
+        createProposal: viewOnlyGuard(createProposal),
+        updateProposalStatus: viewOnlyGuard(updateProposalStatus),
+        convertProposalToProject: viewOnlyGuard(convertProposalToProject),
+        addProject: viewOnlyGuard(addProject),
+        updateProject: viewOnlyGuard(updateProject),
+        addDeliverable: viewOnlyGuard(addDeliverable),
+        updateDeliverableStatus: viewOnlyGuard(updateDeliverableStatus),
+        submitDeliverableVersion: viewOnlyGuard(submitDeliverableVersion),
+        addTask: viewOnlyGuard(addTask),
+        updateTaskStatus: viewOnlyGuard(updateTaskStatus),
+        createInvoice: viewOnlyGuard(createInvoice),
+        recordPayment: viewOnlyGuard(recordPayment),
+        addExpense: viewOnlyGuard(addExpense),
+        addClientInteraction: viewOnlyGuard(addClientInteraction),
+        addClientPayment: viewOnlyGuard(addClientPayment),
+        addClientWorkItem: viewOnlyGuard(addClientWorkItem),
+        updateClientWorkItem: viewOnlyGuard(updateClientWorkItem),
+        deleteClientWorkItem: viewOnlyGuard(deleteClientWorkItem),
         markNotificationRead,
         clearAllNotifications,
         resetToDefaultData,

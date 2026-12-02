@@ -1,3 +1,4 @@
+import { requireAdmin, requireUser } from '@/lib/auth/identity';
 import { NextRequest, NextResponse, connection } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureMeetingsDatabaseTables } from '@/lib/db/init';
@@ -5,9 +6,11 @@ import { ensureMeetingsDatabaseTables } from '@/lib/db/init';
 // ── GET /api/meetings/[id] ────────────────────────────────────────────────────
 // Fetch a single meeting with participants.
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const unauth = await requireUser(request);
+  if (unauth) return unauth;
   await connection();
   const { id } = await params;
   try {
@@ -38,6 +41,8 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   const { id } = await params;
   try {
     await ensureMeetingsDatabaseTables();
@@ -74,9 +79,11 @@ export async function PATCH(
 // ── DELETE /api/meetings/[id] ─────────────────────────────────────────────────
 // Cancel a meeting.
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
   const { id } = await params;
   try {
     await ensureMeetingsDatabaseTables();
