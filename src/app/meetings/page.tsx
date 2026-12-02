@@ -22,11 +22,18 @@ const STATUS_CONFIG = {
   live:      { label: 'Live Now',  color: 'bg-green-50 text-green-700 border-green-200', dot: 'bg-green-500' },
   ended:     { label: 'Ended',     color: 'bg-gray-100 text-gray-500 border-gray-200', dot: 'bg-gray-400' },
   cancelled: { label: 'Cancelled', color: 'bg-red-50 text-red-600 border-red-200', dot: 'bg-red-400' },
+  missed:    { label: 'Not held',  color: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-400' },
 } as const;
+
+/** When a meeting is planned to finish (scheduled time, or creation for instant ones). */
+function plannedEnd(m: Meeting): number {
+  const start = new Date(m.scheduled_at || m.created_at).getTime();
+  return start + (m.duration_minutes || 60) * 60 * 1000;
+}
 
 export default function MeetingsPage() {
   const router = useRouter();
-  const { meetings, isLoading, createMeeting, cancelMeeting, refreshMeetings, currentEmployeeId, currentEmployeeName } = useMeetingStore();
+  const { meetings, isLoading, createMeeting, cancelMeeting, endMeeting, refreshMeetings, currentEmployeeId, currentEmployeeName } = useMeetingStore();
   const { users, currentUser, canEdit } = useAgencyStore();
 
   const [activeTab, setActiveTab] = useState<TabId>('upcoming');
@@ -49,23 +56,27 @@ export default function MeetingsPage() {
 
   const now = mounted ? new Date() : null;
 
-  // Active or upcoming meetings
-  const upcoming = meetings.filter((m) =>
-    (m.status === 'live') ||
-    (m.status === 'scheduled' && (!m.scheduled_at || !now || new Date(m.scheduled_at) >= now))
-  );
+  const nowMs = now ? now.getTime() : 0;
+  // A scheduled meeting whose planned end has passed without anyone joining.
+  const isMissed = (m: Meeting) => m.status === 'scheduled' && !!now && plannedEnd(m) < nowMs;
 
-  // Meetings involving this employee
-  const myMeetings = meetings.filter((m) =>
-    m.organizer_id === empId ||
-    m.participants.some((p) => p.employee_id === empId || p.employee_name === empName)
-  );
+  // Live first, then scheduled meetings soonest first.
+  const upcoming = meetings
+    .filter((m) => m.status === 'live' || (m.status === 'scheduled' && !isMissed(m)))
+    .sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'live' ? -1 : 1;
+      return new Date(a.scheduled_at || a.created_at).getTime() - new Date(b.scheduled_at || b.created_at).getTime();
+    });
 
-  // Past or cancelled meetings
-  const history = meetings.filter((m) =>
-    m.status === 'ended' || m.status === 'cancelled' ||
-    (m.status === 'scheduled' && m.scheduled_at && now && new Date(m.scheduled_at) < now)
-  );
+  // Everything involving me, newest first.
+  const myMeetings = meetings
+    .filter((m) => m.organizer_id === empId || m.participants.some((p) => p.employee_id === empId))
+    .sort((a, b) => new Date(b.scheduled_at || b.created_at).getTime() - new Date(a.scheduled_at || a.created_at).getTime());
+
+  // Finished, cancelled or never held, most recent first.
+  const history = meetings
+    .filter((m) => m.status === 'ended' || m.status === 'cancelled' || isMissed(m))
+    .sort((a, b) => plannedEnd(b) - plannedEnd(a));
 
   const tabCounts: Record<TabId, number> = {
     upcoming: upcoming.length,
@@ -77,7 +88,7 @@ export default function MeetingsPage() {
     : activeTab === 'my' ? myMeetings
     : history;
 
-  const canJoin = (m: Meeting) => m.status === 'live' || m.status === 'scheduled';
+  const canJoin = (m: Meeting) => m.status === 'live' || (m.status === 'scheduled' && !isMissed(m));
 
   return (
     <AppShell>
@@ -89,7 +100,7 @@ export default function MeetingsPage() {
             Internal video meetings & employee synchronization
           </p>
         </div>
-        {canEdit && <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
           <Button
             variant="secondary"
             size="sm"
@@ -108,11 +119,11 @@ export default function MeetingsPage() {
             <Zap className="w-3.5 h-3.5" />
             <span>Start Meeting</span>
           </Button>
-        </div>}
+        </div>
       </div>
 
       {/* Quick-Start Banner */}
-      {canEdit && <div
+      {<div
         className="mb-6 p-4 sm:p-5 bg-gray-900 text-white rounded-xl flex items-center justify-between cursor-pointer hover:bg-gray-800 transition-colors shadow-2xs"
         onClick={() => setIsInstantOpen(true)}
       >
@@ -172,7 +183,7 @@ export default function MeetingsPage() {
           {displayList.length === 0 ? (
             <div className="text-center py-16 text-gray-400 text-sm bg-white border border-gray-100 rounded-xl p-8 shadow-2xs">
               {activeTab === 'upcoming'
-                ? 'No active or upcoming meetings. Click "Start Meeting" to launch a live room.'
+                ? 'No live or upcoming meetings. Use "Start Meeting" for a call now, or "Schedule" to plan one.'
                 : activeTab === 'my'
                 ? "You haven't organized or been invited to any meetings yet."
                 : 'No meeting history recorded yet.'}
@@ -180,11 +191,9 @@ export default function MeetingsPage() {
           ) : (
             <div className="space-y-3">
               {displayList.map((m) => {
-                const cfg = STATUS_CONFIG[m.status] ?? STATUS_CONFIG.scheduled;
+                const cfg = isMissed(m) ? STATUS_CONFIG.missed : (STATUS_CONFIG[m.status] ?? STATUS_CONFIG.scheduled);
                 const isOrganizer = m.organizer_id === empId;
-                const myParticipant = m.participants.find(
-                  (p) => p.employee_id === empId || p.employee_name === empName
-                );
+                const myParticipant = m.participants.find((p) => p.employee_id === empId);
                 const isLive = m.status === 'live';
 
                 return (
@@ -310,14 +319,20 @@ export default function MeetingsPage() {
                             <span>{isLive ? 'Join Meeting' : 'Open Room'}</span>
                           </Button>
                         )}
-                        {canEdit && isOrganizer && m.status === 'scheduled' && (
+                        {(isOrganizer || canEdit) && (m.status === 'scheduled' || m.status === 'live') && !isMissed(m) && (
                           <Button
                             variant="secondary"
                             size="sm"
-                            onClick={() => cancelMeeting(m.id)}
+                            onClick={() => {
+                              if (isLive) {
+                                if (confirm(`End "${m.title}" for everyone?`)) endMeeting(m.id);
+                              } else if (confirm(`Cancel "${m.title}"? Invited people will see it as cancelled.`)) {
+                                cancelMeeting(m.id);
+                              }
+                            }}
                             className="text-red-500 hover:text-red-600 w-full sm:w-auto justify-center"
                           >
-                            Cancel
+                            {isLive ? 'End' : 'Cancel'}
                           </Button>
                         )}
                       </div>

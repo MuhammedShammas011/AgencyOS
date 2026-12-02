@@ -29,7 +29,9 @@ export function InMeetingInviteModal({
 
   // Filter out employees who are already in participants
   const existingIds = currentParticipants.map((p) => p.employee_id);
-  const eligibleUsers = users.filter((u) => !existingIds.includes(u.id) && u.is_active);
+  const eligibleUsers = users.filter(
+    (u) => !existingIds.includes(u.id) && u.id !== 'user_admin' && u.is_active
+  );
 
   const toggleParticipant = (id: string) => {
     setSelectedIds((prev) =>

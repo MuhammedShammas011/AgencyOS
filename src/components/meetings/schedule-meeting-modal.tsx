@@ -40,7 +40,9 @@ export function ScheduleMeetingModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const otherUsers = users.filter((u) => u.id !== currentUserId && u.is_active);
+  // 'user_admin' is a placeholder profile nobody signs in as.
+  const otherUsers = users.filter((u) => u.id !== currentUserId && u.id !== 'user_admin' && u.is_active);
+  const today = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
 
   const toggleParticipant = (id: string) => {
     setSelectedIds((prev) =>
@@ -54,7 +56,13 @@ export function ScheduleMeetingModal({
     setError('');
     setIsSubmitting(true);
 
-    const scheduledAt = instant ? undefined : `${date}T${time}:00`;
+    // Interpret the picked date/time in the user's own timezone, then send UTC.
+    const scheduledAt = instant ? undefined : new Date(`${date}T${time}:00`).toISOString();
+    if (scheduledAt && new Date(scheduledAt).getTime() < Date.now() - 60_000) {
+      setError('That time has already passed.');
+      setIsSubmitting(false);
+      return;
+    }
     const participantNames = selectedIds.map(
       (id) => users.find((u) => u.id === id)?.name ?? id
     );
@@ -117,6 +125,7 @@ export function ScheduleMeetingModal({
             <label className="block text-xs font-medium text-gray-700 mb-1">Date</label>
             <input
               type="date"
+              min={today}
               value={date}
               onChange={(e) => setDate(e.target.value)}
               className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 bg-white outline-none focus:border-gray-400 transition-colors"

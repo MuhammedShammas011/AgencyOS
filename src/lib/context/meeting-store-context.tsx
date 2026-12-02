@@ -11,7 +11,7 @@
 import React, {
   createContext, useContext, useState, useEffect, useCallback, ReactNode,
 } from 'react';
-import { Meeting, MeetingParticipant, MeetingStatus, ParticipantStatus } from '@/lib/types';
+import { Meeting, MeetingStatus, ParticipantStatus } from '@/lib/types';
 import { supabase } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 
@@ -35,6 +35,7 @@ interface MeetingStoreContextType {
 
   endMeeting: (meetingId: string) => Promise<void>;
   cancelMeeting: (meetingId: string) => Promise<void>;
+  leaveMeeting: (meetingId: string) => Promise<void>;
   joinMeeting: (meetingId: string, employeeId: string, employeeName: string) => Promise<{ room_id: string; jitsi_domain: string }>;
   refreshMeetings: (employeeId: string, silent?: boolean) => Promise<void>;
   updateParticipantStatus: (meetingId: string, employeeId: string, status: ParticipantStatus) => void;
@@ -178,31 +179,46 @@ export function MeetingStoreProvider({
     return dbMeeting;
   }, []);
 
-  // ── End Meeting ─────────────────────────────────────────────────────────────
+  // ── End Meeting (organizer or admin) ────────────────────────────────────────
   const endMeeting = useCallback(async (meetingId: string) => {
+    const res = await fetch(`/api/meetings/${meetingId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'end' }),
+    }).catch(() => null);
+    if (!res || !res.ok) {
+      const data = res ? await res.json().catch(() => ({})) : {};
+      toast.error(data.error || 'Could not end the meeting.');
+      return;
+    }
     const endedAt = new Date().toISOString();
     setMeetings((prev) => prev.map((m) =>
       m.id === meetingId ? { ...m, status: 'ended' as MeetingStatus, ended_at: endedAt, updated_at: endedAt } : m
     ));
-    try {
-      await fetch(`/api/meetings/${meetingId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'ended', ended_at: endedAt }),
-      });
-    } catch { /* offline */ }
-    toast.success('Meeting ended');
+    toast.success('Meeting ended for everyone');
   }, []);
 
-  // ── Cancel Meeting ──────────────────────────────────────────────────────────
+  // ── Cancel Meeting (organizer or admin) ─────────────────────────────────────
   const cancelMeeting = useCallback(async (meetingId: string) => {
+    const res = await fetch(`/api/meetings/${meetingId}`, { method: 'DELETE' }).catch(() => null);
+    if (!res || !res.ok) {
+      const data = res ? await res.json().catch(() => ({})) : {};
+      toast.error(data.error || 'Could not cancel the meeting.');
+      return;
+    }
     setMeetings((prev) => prev.map((m) =>
       m.id === meetingId ? { ...m, status: 'cancelled' as MeetingStatus, updated_at: new Date().toISOString() } : m
     ));
-    try {
-      await fetch(`/api/meetings/${meetingId}`, { method: 'DELETE' });
-    } catch { /* offline */ }
     toast.success('Meeting cancelled');
+  }, []);
+
+  // ── Leave Meeting (records that you left; the meeting continues) ────────────
+  const leaveMeeting = useCallback(async (meetingId: string) => {
+    await fetch(`/api/meetings/${meetingId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'leave' }),
+    }).catch(() => null);
   }, []);
 
   // ── Join Meeting (Server-side authorization) ────────────────────────────────
@@ -264,6 +280,7 @@ export function MeetingStoreProvider({
       createMeeting,
       endMeeting,
       cancelMeeting,
+      leaveMeeting,
       joinMeeting,
       refreshMeetings,
       updateParticipantStatus,

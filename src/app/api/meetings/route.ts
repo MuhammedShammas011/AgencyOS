@@ -1,63 +1,45 @@
-import { requireAdmin, requireUser } from '@/lib/auth/identity';
+import { getActor } from '@/lib/auth/identity';
 import { NextRequest, NextResponse, connection } from 'next/server';
 import { query } from '@/lib/db';
 import { ensureMeetingsDatabaseTables } from '@/lib/db/init';
 import { randomBytes } from 'crypto';
+import {
+  closeStaleMeetings,
+  getParticipants,
+  inviteToMeeting,
+  type MeetingRow,
+} from '@/lib/meetings/server';
 
-/** Generate a cryptographically random room ID. */
+const unauthorized = () => NextResponse.json({ error: 'Please sign in.' }, { status: 401 });
+
+/** Long random room name: public video rooms must not be guessable. */
 function generateRoomId(): string {
-  const random = randomBytes(4).toString('hex');
-  return `cubstudio-meeting-${random}`;
+  return `agencyos-${randomBytes(12).toString('hex')}`;
 }
 
 // ── GET /api/meetings ─────────────────────────────────────────────────────────
-// Returns meetings where employee_id is organizer or participant.
-// Query param: ?employee_id=...
+// Meetings the signed-in user organized or was invited to (the admin sees all).
 export async function GET(request: NextRequest) {
-  const unauth = await requireUser(request);
-  if (unauth) return unauth;
+  const actor = await getActor(request);
+  if (!actor) return unauthorized();
   await connection();
-  const { searchParams } = new URL(request.url);
-  const employeeId = searchParams.get('employee_id');
-
-  if (!employeeId) {
-    return NextResponse.json({ error: 'employee_id required' }, { status: 400 });
-  }
 
   try {
     await ensureMeetingsDatabaseTables();
+    await closeStaleMeetings();
 
-    // Fetch meetings the employee organized, was invited to, or joined
-    const result = await query<{
-      id: string; title: string; description: string; room_id: string;
-      organizer_id: string; organizer_name: string; scheduled_at: string;
-      duration_minutes: number; status: string; ended_at: string;
-      created_at: string; updated_at: string;
-    }>(
+    const result = await query<MeetingRow>(
       `SELECT DISTINCT m.*
-       FROM meetings m
-       LEFT JOIN meeting_participants mp ON mp.meeting_id = m.id
-       WHERE m.organizer_id = $1 OR mp.employee_id = $1 OR mp.employee_name = $1
-       ORDER BY
-         CASE WHEN m.status = 'live' THEN 0 WHEN m.status = 'scheduled' THEN 1 ELSE 2 END,
-         m.scheduled_at DESC NULLS FIRST,
-         m.created_at DESC
-       LIMIT 100`,
-      [employeeId]
+         FROM meetings m
+         LEFT JOIN meeting_participants mp ON mp.meeting_id = m.id
+        WHERE $2::boolean OR m.organizer_id = $1 OR mp.employee_id = $1
+        ORDER BY m.created_at DESC
+        LIMIT 100`,
+      [actor.profileId, actor.isAdmin]
     );
 
-    // Fetch participants for each meeting
     const meetings = await Promise.all(
-      result.rows.map(async (m) => {
-        const pResult = await query<{
-          id: string; meeting_id: string; employee_id: string; employee_name: string;
-          invitation_status: string; joined_at: string; left_at: string; created_at: string;
-        }>(
-          `SELECT * FROM meeting_participants WHERE meeting_id = $1 ORDER BY created_at`,
-          [m.id]
-        );
-        return { ...m, participants: pResult.rows };
-      })
+      result.rows.map(async (m) => ({ ...m, participants: await getParticipants(m.id) }))
     );
 
     return NextResponse.json({ meetings }, {
@@ -65,116 +47,74 @@ export async function GET(request: NextRequest) {
     });
   } catch (err) {
     console.error('[meetings:GET]', err);
-    return NextResponse.json(
-      { error: 'Database error', details: err instanceof Error ? err.message : String(err) },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Could not load meetings' }, { status: 500 });
   }
 }
 
 // ── POST /api/meetings ────────────────────────────────────────────────────────
-// Creates a new meeting (instant or scheduled).
+// Any signed-in team member can start or schedule a meeting; they become the organizer.
 export async function POST(request: NextRequest) {
-  const denied = await requireAdmin(request);
-  if (denied) return denied;
+  const actor = await getActor(request);
+  if (!actor) return unauthorized();
+
   try {
     await ensureMeetingsDatabaseTables();
 
-    const body = await request.json();
-    const {
-      title,
-      description,
-      organizer_id,
-      organizer_name,
-      scheduled_at,       // ISO string or null/undefined for instant
-      duration_minutes = 60,
-      participant_ids = [],  // array of employee IDs to invite
-      participant_names = [], // parallel array of employee names
-    } = body;
+    const body = await request.json().catch(() => ({}));
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+    const duration = Number(body.duration_minutes) || 60;
+    const ids: string[] = Array.isArray(body.participant_ids) ? body.participant_ids : [];
+    const names: string[] = Array.isArray(body.participant_names) ? body.participant_names : [];
 
-    if (!title?.trim() || !organizer_id || !organizer_name) {
-      return NextResponse.json(
-        { error: 'title, organizer_id and organizer_name are required' },
-        { status: 400 }
-      );
+    if (!title) {
+      return NextResponse.json({ error: 'Please enter a meeting title.' }, { status: 400 });
+    }
+    if (duration < 5 || duration > 480) {
+      return NextResponse.json({ error: 'Duration must be between 5 minutes and 8 hours.' }, { status: 400 });
     }
 
-    const room_id = generateRoomId();
-    // Instant meetings start as 'live'; scheduled meetings start as 'scheduled'
-    const status = scheduled_at ? 'scheduled' : 'live';
+    let scheduledAt: string | null = null;
+    if (body.scheduled_at) {
+      const when = new Date(body.scheduled_at);
+      if (Number.isNaN(when.getTime())) {
+        return NextResponse.json({ error: 'Invalid date or time.' }, { status: 400 });
+      }
+      if (when.getTime() < Date.now() - 5 * 60 * 1000) {
+        return NextResponse.json({ error: 'That time has already passed.' }, { status: 400 });
+      }
+      scheduledAt = when.toISOString();
+    }
 
-    // 1. Insert meeting into PostgreSQL
-    const mtgResult = await query<{ id: string }>(
+    // Instant meetings start live; scheduled ones wait for the first person to join.
+    const status = scheduledAt ? 'scheduled' : 'live';
+    const inserted = await query<MeetingRow>(
       `INSERT INTO meetings (title, description, room_id, organizer_id, organizer_name, scheduled_at, duration_minutes, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING id`,
-      [
-        title.trim(),
-        description?.trim() || null,
-        room_id,
-        organizer_id,
-        organizer_name,
-        scheduled_at || null,
-        duration_minutes,
-        status,
-      ]
+       RETURNING *`,
+      [title, description || null, generateRoomId(), actor.profileId, actor.name, scheduledAt, duration, status]
     );
+    const meeting = inserted.rows[0];
 
-    const meetingId = mtgResult.rows[0].id;
-
-    // 2. Insert organizer as participant (accepted status)
     await query(
       `INSERT INTO meeting_participants (meeting_id, employee_id, employee_name, invitation_status)
        VALUES ($1, $2, $3, 'accepted')
        ON CONFLICT (meeting_id, employee_id) DO NOTHING`,
-      [meetingId, organizer_id, organizer_name]
+      [meeting.id, actor.profileId, actor.name]
     );
 
-    // 3. Insert invited participants and generate notifications in PostgreSQL
-    for (let i = 0; i < participant_ids.length; i++) {
-      const eid = participant_ids[i];
-      if (!eid || eid === organizer_id) continue;
-      const ename = participant_names[i] || eid;
-
-      await query(
-        `INSERT INTO meeting_participants (meeting_id, employee_id, employee_name, invitation_status)
-         VALUES ($1, $2, $3, 'invited')
-         ON CONFLICT (meeting_id, employee_id) DO NOTHING`,
-        [meetingId, eid, ename]
-      );
-
-      // Create persistent notification for invited employee
-      const notifTitle = status === 'live' ? `Live Meeting: ${title}` : `Meeting Invitation: ${title}`;
-      const notifMsg = status === 'live'
-        ? `${organizer_name} started an instant meeting "${title}". Join now.`
-        : `${organizer_name} invited you to "${title}" scheduled for ${scheduled_at}.`;
-
-      try {
-        await query(
-          `INSERT INTO notifications (recipient_profile_id, title, message, type, urgency, link_url)
-           VALUES ($1, $2, $3, 'meeting_invitation', 'high', $4)`,
-          [eid, notifTitle, notifMsg, `/meetings/${meetingId}`]
-        );
-      } catch (notifErr) {
-        console.warn('[notifications:insert_failed]', notifErr);
-      }
-    }
-
-    // 4. Fetch the full created record with participants
-    const full = await query(`SELECT * FROM meetings WHERE id = $1`, [meetingId]);
-    const parts = await query(
-      `SELECT * FROM meeting_participants WHERE meeting_id = $1 ORDER BY created_at`,
-      [meetingId]
+    await inviteToMeeting(
+      meeting,
+      actor.name,
+      ids.map((id, i) => ({ id, name: names[i] || id }))
     );
 
-    return NextResponse.json({
-      meeting: { ...full.rows[0], participants: parts.rows },
-    }, { status: 201 });
+    return NextResponse.json(
+      { meeting: { ...meeting, participants: await getParticipants(meeting.id) } },
+      { status: 201 }
+    );
   } catch (err) {
     console.error('[meetings:POST]', err);
-    return NextResponse.json(
-      { error: 'Failed to create meeting in database', details: err instanceof Error ? err.message : String(err) },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Could not create the meeting. Try again.' }, { status: 500 });
   }
 }
