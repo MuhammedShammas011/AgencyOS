@@ -100,3 +100,38 @@ body {
 .animate-fade-in {
   animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* ── Mobile ─────────────────────────────────────────────────────────────── */
+
+/* Modal action row stays visible at the bottom while the form scrolls.
+   Negative bottom offset covers the scroll area's own bottom padding. */
+.modal-footer {
+  position: sticky;
+  bottom: -0.75rem;
+  z-index: 1;
+  background: #ffffff;
+  padding-bottom: 0.75rem;
+}
+@media (min-width: 640px) {
+  .modal-footer {
+    bottom: -1rem;
+    padding-bottom: 1rem;
+  }
+}
+
+@media (max-width: 639px) {
+  /* iOS Safari zooms the page when a field under 16px gets focus. */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Hide the scrollbar on horizontally scrolling rows (tabs, chips). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

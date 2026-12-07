@@ -182,7 +182,7 @@ function ClientDetailContent({ params }: { params: Promise<{ id: string }> }) {
             <div className="flex items-center gap-1.5 sm:gap-2 mt-1 flex-wrap">
               <span className="text-xs sm:text-sm text-gray-400">{client.name}</span>
               {(client.services || []).map((svc) => (
-                <span key={svc} className="px-2 py-0.5 text-[11px] sm:text-xs bg-gray-100 text-gray-600 rounded-md truncate max-w-[150px]">{svc}</span>
+                <span key={svc} className="px-2 py-0.5 text-[11px] sm:text-xs bg-gray-100 text-gray-600 rounded-md truncate max-w-full">{svc}</span>
               ))}
             </div>
           </div>
@@ -502,7 +502,7 @@ function ClientDetailContent({ params }: { params: Promise<{ id: string }> }) {
             <input type="text" value={payNote} onChange={(e) => setPayNote(e.target.value)} placeholder="e.g. First installment"
               className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 bg-white outline-none focus:border-gray-400 transition-colors" />
           </div>
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 sm:gap-3 pt-3 border-t border-gray-100">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 sm:gap-3 pt-3 border-t border-gray-100 modal-footer">
             <Button variant="secondary" size="sm" onClick={() => setIsPaymentModalOpen(false)}>Cancel</Button>
             <Button variant="primary" size="sm" onClick={handleAddPayment} disabled={!payAmount || parseFloat(payAmount) <= 0}>Record Payment</Button>
           </div>
@@ -549,7 +549,7 @@ function ClientDetailContent({ params }: { params: Promise<{ id: string }> }) {
             <input type="text" value={workNotes} onChange={(e) => setWorkNotes(e.target.value)} placeholder="Any extra details..."
               className="w-full text-sm px-3 py-2 rounded-lg border border-gray-200 bg-white outline-none focus:border-gray-400 transition-colors" />
           </div>
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 sm:gap-3 pt-3 border-t border-gray-100">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 sm:gap-3 pt-3 border-t border-gray-100 modal-footer">
             <Button variant="secondary" size="sm" onClick={() => setIsAddWorkModalOpen(false)}>Cancel</Button>
             <Button variant="primary" size="sm" onClick={handleSaveWork} disabled={!workTitle.trim()}>
               {editingWorkItemId ? 'Save Changes' : 'Add Work Item'}

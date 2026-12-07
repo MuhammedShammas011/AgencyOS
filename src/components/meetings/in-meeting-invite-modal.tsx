@@ -125,7 +125,7 @@ export function InMeetingInviteModal({
           </div>
         )}
 
-        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 pt-3 border-t border-gray-100">
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 pt-3 border-t border-gray-100 modal-footer">
           <Button variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting} className="w-full sm:w-auto justify-center">
             Cancel
           </Button>

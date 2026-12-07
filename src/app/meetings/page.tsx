@@ -134,7 +134,7 @@ export default function MeetingsPage() {
           <div className="min-w-0">
             <div className="font-semibold text-sm truncate">Start an Instant Meeting</div>
             <div className="text-xs text-gray-400 mt-0.5 line-clamp-1 sm:line-clamp-none">
-              Launch a live room, invite team members, and meet right inside the ERP.
+              Launch a live room and invite team members. Works on phones too.
             </div>
           </div>
         </div>
@@ -144,21 +144,22 @@ export default function MeetingsPage() {
       {/* Navigation Tabs (Smooth horizontal scroll on small devices) */}
       <div className="flex items-center gap-1 mb-5 border-b border-gray-100 overflow-x-auto no-scrollbar scrollbar-none flex-nowrap pb-0.5">
         {([
-          { id: 'upcoming', label: 'Upcoming & Live', icon: CalendarCheck },
-          { id: 'my', label: 'My Meetings', icon: Users },
-          { id: 'history', label: 'History', icon: History },
-        ] as { id: TabId; label: string; icon: React.ElementType }[]).map(({ id, label, icon: Icon }) => (
+          { id: 'upcoming', label: 'Upcoming & Live', short: 'Upcoming', icon: CalendarCheck },
+          { id: 'my', label: 'My Meetings', short: 'Mine', icon: Users },
+          { id: 'history', label: 'History', short: 'History', icon: History },
+        ] as { id: TabId; label: string; short: string; icon: React.ElementType }[]).map(({ id, label, short, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setActiveTab(id)}
-            className={`flex items-center gap-1.5 px-3 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition-colors -mb-px shrink-0 cursor-pointer ${
+            className={`flex flex-1 sm:flex-none items-center justify-center gap-1 sm:gap-1.5 px-1 sm:px-3 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition-colors -mb-px shrink-0 cursor-pointer ${
               activeTab === id
                 ? 'border-gray-900 text-gray-900'
                 : 'border-transparent text-gray-400 hover:text-gray-700'
             }`}
           >
-            <Icon className="w-3.5 h-3.5" />
-            <span>{label}</span>
+            <Icon className="w-3.5 h-3.5 shrink-0" />
+            <span className="sm:hidden">{short}</span>
+            <span className="hidden sm:inline">{label}</span>
             {tabCounts[id] > 0 && (
               <span className={`text-[10px] sm:text-xs px-1.5 py-0.2 rounded-full font-medium ${
                 activeTab === id ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-500'

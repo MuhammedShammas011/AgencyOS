@@ -209,37 +209,35 @@ export function ScheduleMeetingModal({
           )}
         </div>
 
-        {/* Actions (Responsive layout) */}
-        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-between gap-2 sm:gap-3 pt-3 border-t border-gray-100">
+        {/* Actions: on phones the main button sits on top and the other two share a row */}
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-3 pt-3 border-t border-gray-100 modal-footer">
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => handleSubmit(false)}
+            disabled={isSubmitting || !title.trim() || !date}
+            className="col-span-2 order-1 sm:order-3 w-full sm:w-auto justify-center"
+          >
+            Schedule Meeting
+          </Button>
           <Button
             variant="secondary"
             size="sm"
             onClick={() => handleSubmit(true)}
             disabled={isSubmitting || !title.trim()}
-            className="w-full sm:w-auto justify-center"
+            className="order-2 sm:order-1 sm:mr-auto w-full sm:w-auto justify-center"
           >
             Start Instantly
           </Button>
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={onClose}
-              disabled={isSubmitting}
-              className="w-full sm:w-auto justify-center"
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => handleSubmit(false)}
-              disabled={isSubmitting || !title.trim() || !date}
-              className="w-full sm:w-auto justify-center"
-            >
-              Schedule Meeting
-            </Button>
-          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className="order-3 sm:order-2 w-full sm:w-auto justify-center"
+          >
+            Cancel
+          </Button>
         </div>
       </div>
     </Modal>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { NavRail } from './nav-rail';
 import { EmployeeSwitcher } from './employee-switcher';
 import { NotificationCenter } from './notification-center';
@@ -15,13 +15,14 @@ export function AppShell({ children }: AppShellProps) {
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const { unreadNotificationCount } = useAgencyStore();
+  const closeMobileNav = useCallback(() => setIsMobileNavOpen(false), []);
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-gray-50">
+    <div className="flex h-dvh w-full overflow-hidden bg-gray-50">
       {/* Navigation (Sidebar on Desktop, Drawer on Mobile) */}
       <NavRail
         mobileOpen={isMobileNavOpen}
-        onMobileClose={() => setIsMobileNavOpen(false)}
+        onMobileClose={closeMobileNav}
       />
 
       <div className="flex flex-col flex-1 h-full min-w-0 overflow-y-auto">

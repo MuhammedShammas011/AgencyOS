@@ -244,7 +244,7 @@ export function ClientFormModal({ isOpen, onClose, client }: ClientFormModalProp
           </div>
         </div>
 
-        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 sm:gap-3 pt-3 border-t border-gray-100">
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 sm:gap-3 pt-3 border-t border-gray-100 modal-footer">
           <Button variant="secondary" size="sm" type="button" onClick={onClose} className="w-full sm:w-auto justify-center">
             Cancel
           </Button>

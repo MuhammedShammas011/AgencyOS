@@ -180,7 +180,7 @@ export function StartInstantModal({
         </div>
 
         {/* Action Buttons (Responsive stacking) */}
-        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 sm:gap-2.5 pt-3 border-t border-gray-100">
+        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2 sm:gap-2.5 pt-3 border-t border-gray-100 modal-footer">
           <Button
             type="button"
             variant="secondary"
