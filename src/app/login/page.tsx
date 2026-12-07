@@ -95,7 +95,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <main className="min-h-screen flex items-center justify-center px-4 bg-[#F7F6F2]">
+    <main className="min-h-dvh flex items-center justify-center px-4 bg-[#F7F6F2]">
       <div className="w-full max-w-sm">
         <div className="flex items-center gap-2.5 mb-6">
           <div className="w-9 h-9 rounded-lg bg-[#1C1C1A] text-[#D7FF64] flex items-center justify-center">

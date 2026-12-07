@@ -186,7 +186,7 @@ function MeetingRoomContent({ params }: { params: Promise<{ id: string }> }) {
   const inCall = participants.filter((p) => p.invitation_status === 'joined').length;
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#F7F6F2]">
+    <div className="min-h-dvh bg-[#F7F6F2]">
       {/* Header */}
       <div className="bg-white border-b border-gray-100">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
@@ -328,7 +328,7 @@ function MeetingRoomContent({ params }: { params: Promise<{ id: string }> }) {
 
 function FullScreenMessage({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#F7F6F2] flex items-center justify-center p-4">
+    <div className="min-h-dvh bg-[#F7F6F2] flex items-center justify-center p-4">
       <div className="bg-white border border-gray-100 rounded-2xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xs">
         {children}
       </div>
@@ -351,7 +351,7 @@ function BackLink() {
 
 function RoomSkeleton() {
   return (
-    <div className="min-h-screen bg-[#F7F6F2] flex items-center justify-center">
+    <div className="min-h-dvh bg-[#F7F6F2] flex items-center justify-center">
       <div className="w-8 h-8 rounded-full border-2 border-gray-200 border-t-gray-900 animate-spin" />
     </div>
   );
